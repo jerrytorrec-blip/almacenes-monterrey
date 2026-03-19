@@ -3001,6 +3001,7 @@ function buildPayload() {
     pedidos,
     historialReorden,
     bodegas,
+    usuarios: getUsuarios(),
     reordenLast: localStorage.getItem('reorden_last')||''
   };
 }
@@ -3128,6 +3129,7 @@ async function loadFromCloud(callback) {
     _mostrarBannerCargando(false);
     if(json.status === 'ok' && json.data) {
       const cloudData = json.data;
+      onCloudDataLoaded(cloudData);
       const cloudTs   = cloudData.ts || 0;
       const localTs   = localData ? (localData.ts||0) : 0;
       if(cloudTs > localTs + 2000) {
@@ -4607,21 +4609,7 @@ function toggleUsuario(id){
   renderUsuariosLista();
 }
 
-// ── Incluir usuarios en el sync ──
-const _origBuildPayload = buildPayload;
-function buildPayload(){
-  const p = _origBuildPayload();
-  p.usuarios = getUsuarios();
-  return p;
-}
-
 // ── Restaurar usuarios desde la nube al cargar ──
-const _origLoadFromCloud = loadFromCloud;
-// Patch: al recibir datos de nube, si vienen usuarios, guardarlos
-const _origSaveLocal = saveLocal;
-
-// Interceptar datos de nube — parchamos el procesamiento de respuesta
-// Para no reescribir loadFromCloud completo, usamos un hook post-carga
 function onCloudDataLoaded(data){
   if(data && data.usuarios && Array.isArray(data.usuarios) && data.usuarios.length){
     setUsuarios(data.usuarios);
@@ -4631,19 +4619,21 @@ function onCloudDataLoaded(data){
 // ── Arranque ──
 initUsuarios();
 
-// Intentar restaurar sesión activa (válida por 8 horas)
+// Intentar restaurar sesión activa
 (function checkSession(){
   try{
     const s = JSON.parse(localStorage.getItem(SESSION_KEY)||'null');
-    const duracion = s.recordar ? 30*24*60*60*1000 : 8*60*60*1000;
-    if(s && (Date.now()-s.ts) < duracion){
-      const u = getUsuarios().find(x=>x.id===s.id && x.activo);
-      if(u){
-        usuarioActual = u;
-        document.getElementById('login-screen').style.display = 'none';
-        document.getElementById('topbar-user-name').textContent = u.nombre;
-        aplicarPermisos(u);
-        return;
+    if(s && s.id){
+      const duracion = s.recordar ? 30*24*60*60*1000 : 8*60*60*1000;
+      if((Date.now()-s.ts) < duracion){
+        const u = getUsuarios().find(x=>x.id===s.id && x.activo);
+        if(u){
+          usuarioActual = u;
+          document.getElementById('login-screen').style.display = 'none';
+          document.getElementById('topbar-user-name').textContent = u.nombre;
+          aplicarPermisos(u);
+          return;
+        }
       }
     }
   } catch(e){}
